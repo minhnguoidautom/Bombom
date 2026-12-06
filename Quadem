@@ -1,0 +1,256 @@
+loadstring([[
+local success, err = pcall(function()
+	-- Load Rayfield
+	local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local Workspace = game:GetService("Workspace")
+
+	local player = Players.LocalPlayer
+
+	-- Biến
+	local currentSpeed = 16
+	local instantInteract = false
+	local autoFarm = false
+	local bringFood = false
+	local espPlayers = false
+	local espEmployees = false
+	local espFreeItems = false
+	local espPaidItems = false
+
+	local espFolder = Instance.new("Folder")
+	espFolder.Name = "ESPFolder"
+	espFolder.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+
+	-- ========== WINDOW ==========
+	local Window = Rayfield:CreateWindow({
+		Name = "24 Hours Overnight",
+		LoadingTitle = "24H Overnight Script",
+		LoadingSubtitle = "by Grok",
+		ConfigurationSaving = {
+			Enabled = false,
+		},
+		KeySystem = false,
+	})
+
+	-- Tab chính
+	local MainTab = Window:CreateTab("Chính", 4483362458)
+	local ESPTab = Window:CreateTab("ESP", 4483362458)
+
+	-- ===== TAB CHÍNH =====
+	MainTab:CreateSection("Tốc độ")
+
+	MainTab:CreateSlider({
+		Name = "Tốc độ di chuyển",
+		Range = {16, 200},
+		Increment = 1,
+		CurrentValue = 16,
+		Callback = function(Value)
+			currentSpeed = Value
+		end,
+	})
+
+	MainTab:CreateSection("Tương tác & Farm")
+
+	MainTab:CreateToggle({
+		Name = "Bỏ qua thời gian tương tác",
+		CurrentValue = false,
+		Callback = function(Value)
+			instantInteract = Value
+		end,
+	})
+
+	MainTab:CreateToggle({
+		Name = "Auto Farm tiền (Crystal/Scrap)",
+		CurrentValue = false,
+		Callback = function(Value)
+			autoFarm = Value
+		end,
+	})
+
+	MainTab:CreateToggle({
+		Name = "Dịch chuyển đồ ăn về",
+		CurrentValue = false,
+		Callback = function(Value)
+			bringFood = Value
+		end,
+	})
+
+	-- ===== TAB ESP =====
+	ESPTab:CreateSection("ESP")
+
+	ESPTab:CreateToggle({
+		Name = "ESP Người chơi",
+		CurrentValue = false,
+		Callback = function(Value)
+			espPlayers = Value
+		end,
+	})
+
+	ESPTab:CreateToggle({
+		Name = "ESP Nhân viên",
+		CurrentValue = false,
+		Callback = function(Value)
+			espEmployees = Value
+		end,
+	})
+
+	ESPTab:CreateToggle({
+		Name = "ESP Vật phẩm miễn phí",
+		CurrentValue = false,
+		Callback = function(Value)
+			espFreeItems = Value
+		end,
+	})
+
+	ESPTab:CreateToggle({
+		Name = "ESP Vật phẩm mất tiền",
+		CurrentValue = false,
+		Callback = function(Value)
+			espPaidItems = Value
+		end,
+	})
+
+	-- ========== Hàm hỗ trợ ==========
+	local function clearESP()
+		for _, v in ipairs(espFolder:GetChildren()) do
+			v:Destroy()
+		end
+	end
+
+	local function createESP(obj, color, text)
+		local part = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")) or obj
+		if not part then return end
+
+		local bill = Instance.new("BillboardGui")
+		bill.Name = "ESP"
+		bill.Adornee = part
+		bill.Size = UDim2.new(0, 130, 0, 40)
+		bill.StudsOffset = Vector3.new(0, 3, 0)
+		bill.AlwaysOnTop = true
+		bill.Parent = espFolder
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundTransparency = 1
+		label.Text = text or obj.Name
+		label.TextColor3 = color
+		label.TextStrokeTransparency = 0.4
+		label.TextSize = 13
+		label.Font = Enum.Font.GothamBold
+		label.Parent = bill
+	end
+
+	local function findObjects(keywords)
+		local results = {}
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			local name = string.lower(obj.Name)
+			for _, key in ipairs(keywords) do
+				if name:find(key) then
+					table.insert(results, obj)
+					break
+				end
+			end
+		end
+		return results
+	end
+
+	-- ========== Logic ==========
+	RunService.Heartbeat:Connect(function()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+		if humanoid then
+			humanoid.WalkSpeed = currentSpeed
+		end
+
+		if instantInteract then
+			for _, p in ipairs(Workspace:GetDescendants()) do
+				if p:IsA("ProximityPrompt") then
+					p.HoldDuration = 0
+				end
+			end
+		end
+
+		if autoFarm and root then
+			local farms = findObjects({"crystal", "scrap", "ore", "rubble", "gem"})
+			for _, obj in ipairs(farms) do
+				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+				if part and (part.Position - root.Position).Magnitude < 90 then
+					pcall(function()
+						local prompt = obj:FindFirstChildOfClass("ProximityPrompt") or part:FindFirstChildOfClass("ProximityPrompt")
+						if prompt then
+							fireproximityprompt(prompt)
+						else
+							part.CFrame = root.CFrame * CFrame.new(0, 0, -3)
+						end
+					end)
+				end
+			end
+		end
+
+		if bringFood and root then
+			local foods = findObjects({"food", "burger", "soda", "snack", "apple", "bread", "pizza", "hotdog", "sandwich"})
+			for _, obj in ipairs(foods) do
+				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+				if part then
+					pcall(function()
+						part.CFrame = root.CFrame * CFrame.new(math.random(-2,2), 1, math.random(-2,2))
+					end)
+				end
+			end
+		end
+
+		clearESP()
+
+		if espPlayers then
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr \~= player and plr.Character then
+					createESP(plr.Character, Color3.fromRGB(0, 255, 100), plr.Name)
+				end
+			end
+		end
+
+		if espEmployees then
+			local emps = findObjects({"employee", "staff", "worker", "npc", "guard", "manager"})
+			for _, obj in ipairs(emps) do
+				if obj:IsA("Model") then
+					createESP(obj, Color3.fromRGB(255, 60, 60), "Nhân viên")
+				end
+			end
+		end
+
+		if espFreeItems then
+			local frees = findObjects({"crystal", "scrap", "food", "burger", "soda", "free"})
+			for _, obj in ipairs(frees) do
+				createESP(obj, Color3.fromRGB(100, 255, 100), "Free: "..obj.Name)
+			end
+		end
+
+		if espPaidItems then
+			local paids = findObjects({"shop", "buy", "weapon", "gun", "armor", "pickaxe", "tool"})
+			for _, obj in ipairs(paids) do
+				createESP(obj, Color3.fromRGB(255, 200, 50), "Paid: "..obj.Name)
+			end
+		end
+	end)
+
+	player.CharacterAdded:Connect(function(char)
+		task.wait(0.5)
+		local hum = char:WaitForChild("Humanoid", 5)
+		if hum then hum.WalkSpeed = currentSpeed end
+	end)
+
+	Rayfield:Notify({
+		Title = "24 Hours Overnight",
+		Content = "Script đã sẵn sàng!",
+		Duration = 4,
+	})
+end)
+
+if not success then
+	warn("Lỗi:", err)
+end
+]])()
