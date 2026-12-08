@@ -1,16 +1,21 @@
 loadstring([[
 local success, err = pcall(function()
-	-- Load Rayfield
 	local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
 	local Workspace = game:GetService("Workspace")
+	local Lighting = game:GetService("Lighting")
+	local UserInputService = game:GetService("UserInputService")
 
 	local player = Players.LocalPlayer
+	local character = player.Character or player.CharacterAdded:Wait()
+	local humanoid = character:WaitForChild("Humanoid")
+	local root = character:WaitForChild("HumanoidRootPart")
 
 	-- Biến
 	local currentSpeed = 16
+	local currentJump = 50
 	local instantInteract = false
 	local autoFarm = false
 	local bringFood = false
@@ -18,6 +23,12 @@ local success, err = pcall(function()
 	local espEmployees = false
 	local espFreeItems = false
 	local espPaidItems = false
+	local noclip = false
+	local infiniteJump = false
+	local fullbright = false
+	local floatEnabled = false
+	local floatY = nil
+	local floatPart = nil
 
 	local espFolder = Instance.new("Folder")
 	espFolder.Name = "ESPFolder"
@@ -26,111 +37,122 @@ local success, err = pcall(function()
 	-- ========== WINDOW ==========
 	local Window = Rayfield:CreateWindow({
 		Name = "24 Hours Overnight",
-		LoadingTitle = "24H Overnight Script",
-		LoadingSubtitle = "by Grok",
-		ConfigurationSaving = {
-			Enabled = false,
-		},
+		LoadingTitle = "24H Overnight",
+		LoadingSubtitle = "Full Version",
+		ConfigurationSaving = { Enabled = false },
 		KeySystem = false,
 	})
 
-	-- Tab chính
 	local MainTab = Window:CreateTab("Chính", 4483362458)
+	local MoveTab = Window:CreateTab("Di chuyển", 4483362458)
 	local ESPTab = Window:CreateTab("ESP", 4483362458)
+	local VisualTab = Window:CreateTab("Hình ảnh", 4483362458)
 
 	-- ===== TAB CHÍNH =====
-	MainTab:CreateSection("Tốc độ")
-
+	MainTab:CreateSection("Tốc độ & Nhảy")
 	MainTab:CreateSlider({
 		Name = "Tốc độ di chuyển",
 		Range = {16, 200},
 		Increment = 1,
 		CurrentValue = 16,
-		Callback = function(Value)
-			currentSpeed = Value
-		end,
+		Callback = function(v) currentSpeed = v end,
+	})
+	MainTab:CreateSlider({
+		Name = "Độ cao nhảy",
+		Range = {50, 300},
+		Increment = 5,
+		CurrentValue = 50,
+		Callback = function(v) currentJump = v end,
 	})
 
-	MainTab:CreateSection("Tương tác & Farm")
-
+	MainTab:CreateSection("Farm & Tương tác")
 	MainTab:CreateToggle({
 		Name = "Bỏ qua thời gian tương tác",
 		CurrentValue = false,
-		Callback = function(Value)
-			instantInteract = Value
-		end,
+		Callback = function(v) instantInteract = v end,
 	})
-
 	MainTab:CreateToggle({
-		Name = "Auto Farm tiền (Crystal/Scrap)",
+		Name = "Auto Farm (cầm cúp tự đào từ xa)",
 		CurrentValue = false,
-		Callback = function(Value)
-			autoFarm = Value
-		end,
+		Callback = function(v) autoFarm = v end,
 	})
-
 	MainTab:CreateToggle({
 		Name = "Dịch chuyển đồ ăn về",
 		CurrentValue = false,
-		Callback = function(Value)
-			bringFood = Value
+		Callback = function(v) bringFood = v end,
+	})
+
+	-- ===== TAB DI CHUYỂN =====
+	MoveTab:CreateSection("Di chuyển")
+	MoveTab:CreateToggle({
+		Name = "Đi xuyên tường (Noclip)",
+		CurrentValue = false,
+		Callback = function(v) noclip = v end,
+	})
+	MoveTab:CreateToggle({
+		Name = "Nhảy vô hạn",
+		CurrentValue = false,
+		Callback = function(v) infiniteJump = v end,
+	})
+	MoveTab:CreateToggle({
+		Name = "Float (sàn theo người chơi)",
+		CurrentValue = false,
+		Callback = function(v)
+			floatEnabled = v
+			if v then
+				if root then
+					floatY = root.Position.Y - 3
+				end
+			else
+				if floatPart then
+					floatPart:Destroy()
+					floatPart = nil
+				end
+			end
 		end,
 	})
 
 	-- ===== TAB ESP =====
 	ESPTab:CreateSection("ESP")
+	ESPTab:CreateToggle({ Name = "ESP Người chơi", CurrentValue = false, Callback = function(v) espPlayers = v end })
+	ESPTab:CreateToggle({ Name = "ESP Nhân viên", CurrentValue = false, Callback = function(v) espEmployees = v end })
+	ESPTab:CreateToggle({ Name = "ESP Vật phẩm miễn phí", CurrentValue = false, Callback = function(v) espFreeItems = v end })
+	ESPTab:CreateToggle({ Name = "ESP Vật phẩm mất tiền", CurrentValue = false, Callback = function(v) espPaidItems = v end })
 
-	ESPTab:CreateToggle({
-		Name = "ESP Người chơi",
+	-- ===== TAB HÌNH ẢNH =====
+	VisualTab:CreateSection("Hình ảnh")
+	VisualTab:CreateToggle({
+		Name = "Xóa sương mù (Fullbright)",
 		CurrentValue = false,
-		Callback = function(Value)
-			espPlayers = Value
-		end,
-	})
-
-	ESPTab:CreateToggle({
-		Name = "ESP Nhân viên",
-		CurrentValue = false,
-		Callback = function(Value)
-			espEmployees = Value
-		end,
-	})
-
-	ESPTab:CreateToggle({
-		Name = "ESP Vật phẩm miễn phí",
-		CurrentValue = false,
-		Callback = function(Value)
-			espFreeItems = Value
-		end,
-	})
-
-	ESPTab:CreateToggle({
-		Name = "ESP Vật phẩm mất tiền",
-		CurrentValue = false,
-		Callback = function(Value)
-			espPaidItems = Value
+		Callback = function(v)
+			fullbright = v
+			if v then
+				Lighting.FogEnd = 100000
+				Lighting.Brightness = 2
+				Lighting.ClockTime = 14
+				Lighting.GlobalShadows = false
+			else
+				Lighting.FogEnd = 1000
+				Lighting.Brightness = 1
+				Lighting.GlobalShadows = true
+			end
 		end,
 	})
 
 	-- ========== Hàm hỗ trợ ==========
 	local function clearESP()
-		for _, v in ipairs(espFolder:GetChildren()) do
-			v:Destroy()
-		end
+		for _, v in ipairs(espFolder:GetChildren()) do v:Destroy() end
 	end
 
 	local function createESP(obj, color, text)
 		local part = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")) or obj
 		if not part then return end
-
 		local bill = Instance.new("BillboardGui")
-		bill.Name = "ESP"
 		bill.Adornee = part
 		bill.Size = UDim2.new(0, 130, 0, 40)
 		bill.StudsOffset = Vector3.new(0, 3, 0)
 		bill.AlwaysOnTop = true
 		bill.Parent = espFolder
-
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.new(1, 0, 1, 0)
 		label.BackgroundTransparency = 1
@@ -156,16 +178,36 @@ local success, err = pcall(function()
 		return results
 	end
 
-	-- ========== Logic ==========
-	RunService.Heartbeat:Connect(function()
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	-- Infinite Jump
+	UserInputService.JumpRequest:Connect(function()
+		if infiniteJump and humanoid then
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end)
 
-		if humanoid then
-			humanoid.WalkSpeed = currentSpeed
+	-- ========== Logic chính ==========
+	RunService.Heartbeat:Connect(function()
+		character = player.Character
+		if not character then return end
+		humanoid = character:FindFirstChildOfClass("Humanoid")
+		root = character:FindFirstChild("HumanoidRootPart")
+		if not humanoid or not root then return end
+
+		-- Speed + Jump
+		humanoid.WalkSpeed = currentSpeed
+		humanoid.JumpPower = currentJump
+		humanoid.JumpHeight = currentJump / 7.2
+
+		-- Noclip
+		if noclip then
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = false
+				end
+			end
 		end
 
+		-- Instant Interact
 		if instantInteract then
 			for _, p in ipairs(Workspace:GetDescendants()) do
 				if p:IsA("ProximityPrompt") then
@@ -174,24 +216,30 @@ local success, err = pcall(function()
 			end
 		end
 
-		if autoFarm and root then
-			local farms = findObjects({"crystal", "scrap", "ore", "rubble", "gem"})
-			for _, obj in ipairs(farms) do
-				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-				if part and (part.Position - root.Position).Magnitude < 90 then
-					pcall(function()
-						local prompt = obj:FindFirstChildOfClass("ProximityPrompt") or part:FindFirstChildOfClass("ProximityPrompt")
-						if prompt then
-							fireproximityprompt(prompt)
-						else
-							part.CFrame = root.CFrame * CFrame.new(0, 0, -3)
-						end
-					end)
+		-- Auto Farm (cầm tool thì đào từ xa)
+		if autoFarm then
+			local tool = character:FindFirstChildOfClass("Tool")
+			if tool then
+				local farms = findObjects({"crystal", "scrap", "ore", "rubble", "gem"})
+				for _, obj in ipairs(farms) do
+					local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+					if part and (part.Position - root.Position).Magnitude < 120 then
+						pcall(function()
+							local prompt = obj:FindFirstChildOfClass("ProximityPrompt") or part:FindFirstChildOfClass("ProximityPrompt")
+							if prompt then
+								fireproximityprompt(prompt)
+							else
+								-- Thử Activate tool về phía object
+								tool:Activate()
+							end
+						end)
+					end
 				end
 			end
 		end
 
-		if bringFood and root then
+		-- Bring Food
+		if bringFood then
 			local foods = findObjects({"food", "burger", "soda", "snack", "apple", "bread", "pizza", "hotdog", "sandwich"})
 			for _, obj in ipairs(foods) do
 				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
@@ -203,8 +251,31 @@ local success, err = pcall(function()
 			end
 		end
 
-		clearESP()
+		-- Float
+		if floatEnabled and floatY then
+			if not floatPart or not floatPart.Parent then
+				floatPart = Instance.new("Part")
+				floatPart.Name = "FloatPlatform"
+				floatPart.Size = Vector3.new(6, 1, 6)
+				floatPart.Anchored = true
+				floatPart.CanCollide = true
+				floatPart.Transparency = 0.4
+				floatPart.Color = Color3.fromRGB(0, 170, 255)
+				floatPart.Material = Enum.Material.Neon
+				floatPart.Parent = Workspace
+			end
+			floatPart.CFrame = CFrame.new(root.Position.X, floatY, root.Position.Z)
+		end
 
+		-- Fullbright giữ
+		if fullbright then
+			Lighting.FogEnd = 100000
+			Lighting.Brightness = 2
+			Lighting.GlobalShadows = false
+		end
+
+		-- ESP
+		clearESP()
 		if espPlayers then
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr \~= player and plr.Character then
@@ -212,26 +283,20 @@ local success, err = pcall(function()
 				end
 			end
 		end
-
 		if espEmployees then
-			local emps = findObjects({"employee", "staff", "worker", "npc", "guard", "manager"})
-			for _, obj in ipairs(emps) do
+			for _, obj in ipairs(findObjects({"employee", "staff", "worker", "npc", "guard", "manager"})) do
 				if obj:IsA("Model") then
 					createESP(obj, Color3.fromRGB(255, 60, 60), "Nhân viên")
 				end
 			end
 		end
-
 		if espFreeItems then
-			local frees = findObjects({"crystal", "scrap", "food", "burger", "soda", "free"})
-			for _, obj in ipairs(frees) do
+			for _, obj in ipairs(findObjects({"crystal", "scrap", "food", "burger", "soda", "free"})) do
 				createESP(obj, Color3.fromRGB(100, 255, 100), "Free: "..obj.Name)
 			end
 		end
-
 		if espPaidItems then
-			local paids = findObjects({"shop", "buy", "weapon", "gun", "armor", "pickaxe", "tool"})
-			for _, obj in ipairs(paids) do
+			for _, obj in ipairs(findObjects({"shop", "buy", "weapon", "gun", "armor", "pickaxe", "tool"})) do
 				createESP(obj, Color3.fromRGB(255, 200, 50), "Paid: "..obj.Name)
 			end
 		end
@@ -239,8 +304,13 @@ local success, err = pcall(function()
 
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.5)
-		local hum = char:WaitForChild("Humanoid", 5)
-		if hum then hum.WalkSpeed = currentSpeed end
+		character = char
+		humanoid = char:WaitForChild("Humanoid", 5)
+		root = char:WaitForChild("HumanoidRootPart", 5)
+		if humanoid then
+			humanoid.WalkSpeed = currentSpeed
+			humanoid.JumpPower = currentJump
+		end
 	end)
 
 	Rayfield:Notify({
