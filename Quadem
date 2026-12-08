@@ -9,11 +9,8 @@ local success, err = pcall(function()
 	local UserInputService = game:GetService("UserInputService")
 
 	local player = Players.LocalPlayer
-	local character = player.Character or player.CharacterAdded:Wait()
-	local humanoid = character:WaitForChild("Humanoid")
-	local root = character:WaitForChild("HumanoidRootPart")
+	local parentGui = (gethui and gethui()) or player:WaitForChild("PlayerGui")
 
-	-- Biến
 	local currentSpeed = 16
 	local currentJump = 50
 	local instantInteract = false
@@ -26,19 +23,91 @@ local success, err = pcall(function()
 	local noclip = false
 	local infiniteJump = false
 	local fullbright = false
+
+	-- Float
 	local floatEnabled = false
 	local floatY = nil
 	local floatPart = nil
+	local floatGuiVisible = false
+
+	local lastESPUpdate = 0
+	local lastFarmUpdate = 0
 
 	local espFolder = Instance.new("Folder")
 	espFolder.Name = "ESPFolder"
-	espFolder.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+	espFolder.Parent = parentGui
 
-	-- ========== WINDOW ==========
+	-- ========== FLOAT GUI RIÊNG ==========
+	local floatScreen = Instance.new("ScreenGui")
+	floatScreen.Name = "FloatControlGui"
+	floatScreen.ResetOnSpawn = false
+	floatScreen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	floatScreen.Enabled = false
+	floatScreen.Parent = parentGui
+
+	local floatFrame = Instance.new("Frame")
+	floatFrame.Size = UDim2.new(0, 220, 0, 260)
+	floatFrame.Position = UDim2.new(0, 20, 0.35, 0)
+	floatFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+	floatFrame.BorderSizePixel = 0
+	floatFrame.Parent = floatScreen
+	Instance.new("UICorner", floatFrame).CornerRadius = UDim.new(0, 10)
+
+	local floatTitle = Instance.new("TextLabel")
+	floatTitle.Size = UDim2.new(1, 0, 0, 32)
+	floatTitle.BackgroundTransparency = 1
+	floatTitle.Text = "Float Control"
+	floatTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	floatTitle.TextSize = 16
+	floatTitle.Font = Enum.Font.GothamBold
+	floatTitle.Parent = floatFrame
+
+	local yBox = Instance.new("TextBox")
+	yBox.Size = UDim2.new(0.85, 0, 0, 34)
+	yBox.Position = UDim2.new(0.075, 0, 0.15, 0)
+	yBox.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+	yBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	yBox.PlaceholderText = "Nhập Y..."
+	yBox.Text = ""
+	yBox.TextSize = 14
+	yBox.Font = Enum.Font.Gotham
+	yBox.Parent = floatFrame
+	Instance.new("UICorner", yBox).CornerRadius = UDim.new(0, 8)
+
+	local function makeFloatBtn(text, yPos, color)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(0.85, 0, 0, 32)
+		btn.Position = UDim2.new(0.075, 0, yPos, 0)
+		btn.BackgroundColor3 = color or Color3.fromRGB(50, 50, 55)
+		btn.Text = text
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.TextSize = 13
+		btn.Font = Enum.Font.GothamBold
+		btn.Parent = floatFrame
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+		return btn
+	end
+
+	local saveYBtn = makeFloatBtn("Lưu Y hiện tại", 0.32, Color3.fromRGB(0, 150, 255))
+	local toggleFloatBtn = makeFloatBtn("Bật Float: OFF", 0.47)
+	local upBtn = makeFloatBtn("Lên (+1 Y)", 0.62, Color3.fromRGB(0, 180, 100))
+	local downBtn = makeFloatBtn("Xuống (-1 Y)", 0.77, Color3.fromRGB(200, 80, 80))
+
+	local yStatus = Instance.new("TextLabel")
+	yStatus.Size = UDim2.new(1, 0, 0, 22)
+	yStatus.Position = UDim2.new(0, 0, 0.90, 0)
+	yStatus.BackgroundTransparency = 1
+	yStatus.Text = "Y: Chưa lưu"
+	yStatus.TextColor3 = Color3.fromRGB(180, 180, 180)
+	yStatus.TextSize = 12
+	yStatus.Font = Enum.Font.Gotham
+	yStatus.Parent = floatFrame
+
+	-- ========== RAYFIELD ==========
 	local Window = Rayfield:CreateWindow({
 		Name = "24 Hours Overnight",
 		LoadingTitle = "24H Overnight",
-		LoadingSubtitle = "Full Version",
+		LoadingSubtitle = "Float GUI",
 		ConfigurationSaving = { Enabled = false },
 		KeySystem = false,
 	})
@@ -48,7 +117,6 @@ local success, err = pcall(function()
 	local ESPTab = Window:CreateTab("ESP", 4483362458)
 	local VisualTab = Window:CreateTab("Hình ảnh", 4483362458)
 
-	-- ===== TAB CHÍNH =====
 	MainTab:CreateSection("Tốc độ & Nhảy")
 	MainTab:CreateSlider({
 		Name = "Tốc độ di chuyển",
@@ -66,60 +134,37 @@ local success, err = pcall(function()
 	})
 
 	MainTab:CreateSection("Farm & Tương tác")
-	MainTab:CreateToggle({
-		Name = "Bỏ qua thời gian tương tác",
-		CurrentValue = false,
-		Callback = function(v) instantInteract = v end,
-	})
-	MainTab:CreateToggle({
-		Name = "Auto Farm (cầm cúp tự đào từ xa)",
-		CurrentValue = false,
-		Callback = function(v) autoFarm = v end,
-	})
-	MainTab:CreateToggle({
-		Name = "Dịch chuyển đồ ăn về",
-		CurrentValue = false,
-		Callback = function(v) bringFood = v end,
-	})
+	MainTab:CreateToggle({ Name = "Bỏ qua thời gian tương tác", CurrentValue = false, Callback = function(v) instantInteract = v end })
+	MainTab:CreateToggle({ Name = "Auto Farm (cầm cúp tự đào từ xa)", CurrentValue = false, Callback = function(v) autoFarm = v end })
+	MainTab:CreateToggle({ Name = "Dịch chuyển đồ ăn về", CurrentValue = false, Callback = function(v) bringFood = v end })
 
-	-- ===== TAB DI CHUYỂN =====
 	MoveTab:CreateSection("Di chuyển")
+	MoveTab:CreateToggle({ Name = "Đi xuyên tường (Noclip)", CurrentValue = false, Callback = function(v) noclip = v end })
+	MoveTab:CreateToggle({ Name = "Nhảy vô hạn", CurrentValue = false, Callback = function(v) infiniteJump = v end })
+
+	-- Nút mở GUI Float
 	MoveTab:CreateToggle({
-		Name = "Đi xuyên tường (Noclip)",
-		CurrentValue = false,
-		Callback = function(v) noclip = v end,
-	})
-	MoveTab:CreateToggle({
-		Name = "Nhảy vô hạn",
-		CurrentValue = false,
-		Callback = function(v) infiniteJump = v end,
-	})
-	MoveTab:CreateToggle({
-		Name = "Float (sàn theo người chơi)",
+		Name = "Mở Float Control",
 		CurrentValue = false,
 		Callback = function(v)
-			floatEnabled = v
-			if v then
-				if root then
-					floatY = root.Position.Y - 3
-				end
-			else
-				if floatPart then
-					floatPart:Destroy()
-					floatPart = nil
-				end
+			floatGuiVisible = v
+			floatScreen.Enabled = v
+			if not v then
+				-- Tắt float khi đóng menu float
+				floatEnabled = false
+				toggleFloatBtn.Text = "Bật Float: OFF"
+				toggleFloatBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
+				if floatPart then floatPart:Destroy() floatPart = nil end
 			end
 		end,
 	})
 
-	-- ===== TAB ESP =====
 	ESPTab:CreateSection("ESP")
 	ESPTab:CreateToggle({ Name = "ESP Người chơi", CurrentValue = false, Callback = function(v) espPlayers = v end })
 	ESPTab:CreateToggle({ Name = "ESP Nhân viên", CurrentValue = false, Callback = function(v) espEmployees = v end })
 	ESPTab:CreateToggle({ Name = "ESP Vật phẩm miễn phí", CurrentValue = false, Callback = function(v) espFreeItems = v end })
 	ESPTab:CreateToggle({ Name = "ESP Vật phẩm mất tiền", CurrentValue = false, Callback = function(v) espPaidItems = v end })
 
-	-- ===== TAB HÌNH ẢNH =====
 	VisualTab:CreateSection("Hình ảnh")
 	VisualTab:CreateToggle({
 		Name = "Xóa sương mù (Fullbright)",
@@ -127,9 +172,8 @@ local success, err = pcall(function()
 		Callback = function(v)
 			fullbright = v
 			if v then
-				Lighting.FogEnd = 100000
+				Lighting.FogEnd = 9e9
 				Lighting.Brightness = 2
-				Lighting.ClockTime = 14
 				Lighting.GlobalShadows = false
 			else
 				Lighting.FogEnd = 1000
@@ -139,18 +183,93 @@ local success, err = pcall(function()
 		end,
 	})
 
-	-- ========== Hàm hỗ trợ ==========
+	-- ========== FLOAT CONTROL ==========
+	local function updateYStatus()
+		if floatY then
+			yStatus.Text = "Y đang dùng: " .. string.format("%.1f", floatY)
+			yBox.Text = tostring(math.floor(floatY))
+		else
+			yStatus.Text = "Y: Chưa lưu"
+		end
+	end
+
+	saveYBtn.MouseButton1Click:Connect(function()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			floatY = root.Position.Y - 3
+			updateYStatus()
+			saveYBtn.Text = "Đã lưu!"
+			task.wait(0.6)
+			saveYBtn.Text = "Lưu Y hiện tại"
+		end
+	end)
+
+	yBox.FocusLost:Connect(function(enter)
+		local num = tonumber(yBox.Text)
+		if num then
+			floatY = num
+			updateYStatus()
+		end
+	end)
+
+	toggleFloatBtn.MouseButton1Click:Connect(function()
+		if not floatY then
+			toggleFloatBtn.Text = "Chưa có Y!"
+			task.wait(0.8)
+			toggleFloatBtn.Text = "Bật Float: OFF"
+			return
+		end
+		floatEnabled = not floatEnabled
+		if floatEnabled then
+			toggleFloatBtn.Text = "Bật Float: ON"
+			toggleFloatBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+		else
+			toggleFloatBtn.Text = "Bật Float: OFF"
+			toggleFloatBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
+			if floatPart then floatPart:Destroy() floatPart = nil end
+		end
+	end)
+
+	upBtn.MouseButton1Click:Connect(function()
+		if floatY then
+			floatY = floatY + 1
+			updateYStatus()
+		end
+	end)
+
+	downBtn.MouseButton1Click:Connect(function()
+		if floatY then
+			floatY = floatY - 1
+			updateYStatus()
+		end
+	end)
+
+	-- Infinite Jump
+	UserInputService.JumpRequest:Connect(function()
+		if infiniteJump then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+		end
+	end)
+
 	local function clearESP()
-		for _, v in ipairs(espFolder:GetChildren()) do v:Destroy() end
+		espFolder:ClearAllChildren()
 	end
 
 	local function createESP(obj, color, text)
 		local part = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")) or obj
 		if not part then return end
+		local highlight = Instance.new("Highlight")
+		highlight.Adornee = obj:IsA("Model") and obj or part
+		highlight.FillColor = color
+		highlight.OutlineColor = color
+		highlight.FillTransparency = 0.6
+		highlight.Parent = espFolder
 		local bill = Instance.new("BillboardGui")
 		bill.Adornee = part
-		bill.Size = UDim2.new(0, 130, 0, 40)
-		bill.StudsOffset = Vector3.new(0, 3, 0)
+		bill.Size = UDim2.new(0, 100, 0, 28)
+		bill.StudsOffset = Vector3.new(0, 2.5, 0)
 		bill.AlwaysOnTop = true
 		bill.Parent = espFolder
 		local label = Instance.new("TextLabel")
@@ -158,19 +277,22 @@ local success, err = pcall(function()
 		label.BackgroundTransparency = 1
 		label.Text = text or obj.Name
 		label.TextColor3 = color
-		label.TextStrokeTransparency = 0.4
-		label.TextSize = 13
+		label.TextStrokeTransparency = 0.5
+		label.TextSize = 12
 		label.Font = Enum.Font.GothamBold
 		label.Parent = bill
 	end
 
-	local function findObjects(keywords)
+	local function findByKeywords(keywords, maxCount)
 		local results = {}
+		local count = 0
 		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if count >= (maxCount or 30) then break end
 			local name = string.lower(obj.Name)
 			for _, key in ipairs(keywords) do
 				if name:find(key) then
 					table.insert(results, obj)
+					count = count + 1
 					break
 				end
 			end
@@ -178,76 +300,25 @@ local success, err = pcall(function()
 		return results
 	end
 
-	-- Infinite Jump
-	UserInputService.JumpRequest:Connect(function()
-		if infiniteJump and humanoid then
-			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-		end
-	end)
-
-	-- ========== Logic chính ==========
 	RunService.Heartbeat:Connect(function()
-		character = player.Character
+		local character = player.Character
 		if not character then return end
-		humanoid = character:FindFirstChildOfClass("Humanoid")
-		root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
 		if not humanoid or not root then return end
 
-		-- Speed + Jump
 		humanoid.WalkSpeed = currentSpeed
 		humanoid.JumpPower = currentJump
-		humanoid.JumpHeight = currentJump / 7.2
 
-		-- Noclip
 		if noclip then
 			for _, part in ipairs(character:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = false
-				end
+				if part:IsA("BasePart") then part.CanCollide = false end
 			end
 		end
 
-		-- Instant Interact
 		if instantInteract then
 			for _, p in ipairs(Workspace:GetDescendants()) do
-				if p:IsA("ProximityPrompt") then
-					p.HoldDuration = 0
-				end
-			end
-		end
-
-		-- Auto Farm (cầm tool thì đào từ xa)
-		if autoFarm then
-			local tool = character:FindFirstChildOfClass("Tool")
-			if tool then
-				local farms = findObjects({"crystal", "scrap", "ore", "rubble", "gem"})
-				for _, obj in ipairs(farms) do
-					local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-					if part and (part.Position - root.Position).Magnitude < 120 then
-						pcall(function()
-							local prompt = obj:FindFirstChildOfClass("ProximityPrompt") or part:FindFirstChildOfClass("ProximityPrompt")
-							if prompt then
-								fireproximityprompt(prompt)
-							else
-								-- Thử Activate tool về phía object
-								tool:Activate()
-							end
-						end)
-					end
-				end
-			end
-		end
-
-		-- Bring Food
-		if bringFood then
-			local foods = findObjects({"food", "burger", "soda", "snack", "apple", "bread", "pizza", "hotdog", "sandwich"})
-			for _, obj in ipairs(foods) do
-				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-				if part then
-					pcall(function()
-						part.CFrame = root.CFrame * CFrame.new(math.random(-2,2), 1, math.random(-2,2))
-					end)
-				end
+				if p:IsA("ProximityPrompt") then p.HoldDuration = 0 end
 			end
 		end
 
@@ -256,10 +327,10 @@ local success, err = pcall(function()
 			if not floatPart or not floatPart.Parent then
 				floatPart = Instance.new("Part")
 				floatPart.Name = "FloatPlatform"
-				floatPart.Size = Vector3.new(6, 1, 6)
+				floatPart.Size = Vector3.new(8, 1, 8)
 				floatPart.Anchored = true
 				floatPart.CanCollide = true
-				floatPart.Transparency = 0.4
+				floatPart.Transparency = 0.35
 				floatPart.Color = Color3.fromRGB(0, 170, 255)
 				floatPart.Material = Enum.Material.Neon
 				floatPart.Parent = Workspace
@@ -267,15 +338,44 @@ local success, err = pcall(function()
 			floatPart.CFrame = CFrame.new(root.Position.X, floatY, root.Position.Z)
 		end
 
-		-- Fullbright giữ
 		if fullbright then
-			Lighting.FogEnd = 100000
-			Lighting.Brightness = 2
+			Lighting.FogEnd = 9e9
 			Lighting.GlobalShadows = false
 		end
 
-		-- ESP
+		if autoFarm and tick() - lastFarmUpdate > 0.3 then
+			lastFarmUpdate = tick()
+			local tool = character:FindFirstChildOfClass("Tool")
+			if tool then
+				for _, obj in ipairs(findByKeywords({"crystal", "scrap", "ore", "rubble", "gem", "rock"}, 20)) do
+					local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+					if part and (part.Position - root.Position).Magnitude < 100 then
+						pcall(function()
+							local prompt = obj:FindFirstChildOfClass("ProximityPrompt", true)
+							if prompt then fireproximityprompt(prompt) end
+							tool:Activate()
+						end)
+					end
+				end
+			end
+		end
+
+		if bringFood and tick() % 1 < 0.1 then
+			for _, obj in ipairs(findByKeywords({"food", "burger", "soda", "snack", "apple", "bread", "pizza"}, 12)) do
+				local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+				if part then
+					pcall(function() part.CFrame = root.CFrame * CFrame.new(0, 1, -2) end)
+				end
+			end
+		end
+	end)
+
+	-- ESP thưa
+	RunService.Heartbeat:Connect(function()
+		if tick() - lastESPUpdate < 0.7 then return end
+		lastESPUpdate = tick()
 		clearESP()
+
 		if espPlayers then
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr \~= player and plr.Character then
@@ -284,38 +384,34 @@ local success, err = pcall(function()
 			end
 		end
 		if espEmployees then
-			for _, obj in ipairs(findObjects({"employee", "staff", "worker", "npc", "guard", "manager"})) do
-				if obj:IsA("Model") then
-					createESP(obj, Color3.fromRGB(255, 60, 60), "Nhân viên")
-				end
+			for _, obj in ipairs(findByKeywords({"employee", "staff", "worker", "npc", "guard"}, 15)) do
+				if obj:IsA("Model") then createESP(obj, Color3.fromRGB(255, 50, 50), "Nhân viên") end
 			end
 		end
 		if espFreeItems then
-			for _, obj in ipairs(findObjects({"crystal", "scrap", "food", "burger", "soda", "free"})) do
-				createESP(obj, Color3.fromRGB(100, 255, 100), "Free: "..obj.Name)
+			for _, obj in ipairs(findByKeywords({"crystal", "scrap", "food", "burger", "soda"}, 20)) do
+				createESP(obj, Color3.fromRGB(100, 255, 100), obj.Name)
 			end
 		end
 		if espPaidItems then
-			for _, obj in ipairs(findObjects({"shop", "buy", "weapon", "gun", "armor", "pickaxe", "tool"})) do
-				createESP(obj, Color3.fromRGB(255, 200, 50), "Paid: "..obj.Name)
+			for _, obj in ipairs(findByKeywords({"shop", "weapon", "gun", "armor", "pickaxe"}, 15)) do
+				createESP(obj, Color3.fromRGB(255, 200, 50), obj.Name)
 			end
 		end
 	end)
 
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.5)
-		character = char
-		humanoid = char:WaitForChild("Humanoid", 5)
-		root = char:WaitForChild("HumanoidRootPart", 5)
-		if humanoid then
-			humanoid.WalkSpeed = currentSpeed
-			humanoid.JumpPower = currentJump
+		local hum = char:WaitForChild("Humanoid", 5)
+		if hum then
+			hum.WalkSpeed = currentSpeed
+			hum.JumpPower = currentJump
 		end
 	end)
 
 	Rayfield:Notify({
 		Title = "24 Hours Overnight",
-		Content = "Script đã sẵn sàng!",
+		Content = "Float Control đã sẵn sàng!",
 		Duration = 4,
 	})
 end)
