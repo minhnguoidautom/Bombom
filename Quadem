@@ -30,7 +30,7 @@ local success, err = pcall(function()
 	local floatPart = nil
 	local lastBring = 0
 
-	-- ========== FLOAT GUI (bé + kéo được) ==========
+	-- ========== FLOAT GUI ==========
 	local floatScreen = Instance.new("ScreenGui")
 	floatScreen.Name = "FloatGui"
 	floatScreen.ResetOnSpawn = false
@@ -46,7 +46,6 @@ local success, err = pcall(function()
 	floatFrame.Parent = floatScreen
 	Instance.new("UICorner", floatFrame).CornerRadius = UDim.new(0, 8)
 
-	-- Kéo được
 	local dragging, dragStart, startPos
 	floatFrame.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -107,35 +106,24 @@ local success, err = pcall(function()
 	local downBtn = smallBtn("-1 Y", 0.80, Color3.fromRGB(190, 70, 70))
 
 	local function updateY()
-		if floatY then
-			yBox.Text = tostring(math.floor(floatY))
-		end
+		if floatY then yBox.Text = tostring(math.floor(floatY)) end
 	end
 
 	saveYBtn.MouseButton1Click:Connect(function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root then
-			floatY = root.Position.Y - 3
-			updateY()
-		end
+		if root then floatY = root.Position.Y - 3 updateY() end
 	end)
-
 	yBox.FocusLost:Connect(function()
 		local n = tonumber(yBox.Text)
 		if n then floatY = n end
 	end)
-
 	toggleFloatBtn.MouseButton1Click:Connect(function()
 		if not floatY then return end
 		floatEnabled = not floatEnabled
 		toggleFloatBtn.Text = floatEnabled and "Float: ON" or "Float: OFF"
 		toggleFloatBtn.BackgroundColor3 = floatEnabled and Color3.fromRGB(0, 190, 90) or Color3.fromRGB(50, 50, 55)
-		if not floatEnabled and floatPart then
-			floatPart:Destroy()
-			floatPart = nil
-		end
+		if not floatEnabled and floatPart then floatPart:Destroy() floatPart = nil end
 	end)
-
 	upBtn.MouseButton1Click:Connect(function()
 		if floatY then floatY = floatY + 1 updateY() end
 	end)
@@ -143,17 +131,50 @@ local success, err = pcall(function()
 		if floatY then floatY = floatY - 1 updateY() end
 	end)
 
+	-- ========== TELEPORT ==========
+	local function findPartByKeywords(keywords)
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			local name = string.lower(obj.Name)
+			for _, k in ipairs(keywords) do
+				if name:find(k) then
+					if obj:IsA("BasePart") then return obj end
+					if obj:IsA("Model") then
+						return obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function tpTo(keywords, label)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then
+			Rayfield:Notify({ Title = "TP", Content = "Chưa có nhân vật", Duration = 2 })
+			return
+		end
+		local part = findPartByKeywords(keywords)
+		if part then
+			root.CFrame = part.CFrame + Vector3.new(0, 4, 0)
+			Rayfield:Notify({ Title = "TP", Content = "Đã đến: " .. (label or part.Name), Duration = 2 })
+		else
+			Rayfield:Notify({ Title = "TP", Content = "Không tìm thấy: " .. (label or "?"), Duration = 3 })
+		end
+	end
+
 	-- ========== RAYFIELD ==========
 	local Window = Rayfield:CreateWindow({
 		Name = "24H Overnight",
 		LoadingTitle = "24H Overnight",
-		LoadingSubtitle = "Light",
+		LoadingSubtitle = "TP + Light",
 		ConfigurationSaving = { Enabled = false },
 		KeySystem = false,
 	})
 
 	local MainTab = Window:CreateTab("Chính", 4483362458)
 	local FoodTab = Window:CreateTab("Đồ ăn & Mỏ", 4483362458)
+	local TPTab = Window:CreateTab("Dịch chuyển", 4483362458)
 	local MoveTab = Window:CreateTab("Di chuyển", 4483362458)
 	local VisualTab = Window:CreateTab("Hình ảnh", 4483362458)
 
@@ -189,12 +210,57 @@ local success, err = pcall(function()
 	FoodTab:CreateToggle({ Name = "Pizza", CurrentValue = true, Callback = function(v) foodSelect.pizza = v end })
 	FoodTab:CreateToggle({ Name = "Hotdog", CurrentValue = true, Callback = function(v) foodSelect.hotdog = v end })
 	FoodTab:CreateToggle({ Name = "Sandwich", CurrentValue = true, Callback = function(v) foodSelect.sandwich = v end })
-
 	FoodTab:CreateSection("Crystal / Scrap")
 	FoodTab:CreateToggle({
-		Name = "Kéo Crystal + Scrap về",
+		Name = "Kéo mảnh Crystal + Scrap về",
 		CurrentValue = false,
 		Callback = function(v) bringCrystal = v end,
+	})
+
+	-- TAB DỊCH CHUYỂN
+	TPTab:CreateSection("Dịch chuyển nhanh")
+	TPTab:CreateButton({
+		Name = "Đến chỗ Phù phép",
+		Callback = function()
+			tpTo({"wizard", "magic", "enchant", "spell", "altar", "phu", "ritual", "cauldron"}, "Phù phép")
+		end,
+	})
+	TPTab:CreateButton({
+		Name = "Đến SCP-173",
+		Callback = function()
+			tpTo({"173", "scp173", "scp-173", "statue", "peanut"}, "SCP-173")
+		end,
+	})
+	TPTab:CreateButton({
+		Name = "Đến Nhà / Base",
+		Callback = function()
+			tpTo({"bed", "base", "house", "home", "spawn", "bedframe", "mattress"}, "Nhà")
+		end,
+	})
+	TPTab:CreateSection("Câu đố")
+	TPTab:CreateButton({
+		Name = "Câu đố 1",
+		Callback = function()
+			tpTo({"puzzle1", "puzzle 1", "cau1", "câu 1", "puzzleone", "riddle1"}, "Câu đố 1")
+		end,
+	})
+	TPTab:CreateButton({
+		Name = "Câu đố 2",
+		Callback = function()
+			tpTo({"puzzle2", "puzzle 2", "cau2", "câu 2", "puzzletwo", "riddle2"}, "Câu đố 2")
+		end,
+	})
+	TPTab:CreateButton({
+		Name = "Câu đố 3",
+		Callback = function()
+			tpTo({"puzzle3", "puzzle 3", "cau3", "câu 3", "puzzlethree", "riddle3"}, "Câu đố 3")
+		end,
+	})
+	TPTab:CreateButton({
+		Name = "Câu đố 4",
+		Callback = function()
+			tpTo({"puzzle4", "puzzle 4", "cau4", "câu 4", "puzzlefour", "riddle4"}, "Câu đố 4")
+		end,
 	})
 
 	MoveTab:CreateSection("Di chuyển")
@@ -296,10 +362,8 @@ local success, err = pcall(function()
 			Lighting.GlobalShadows = false
 		end
 
-		-- Bring (chạy thưa, chỉ Crystal/Scrap + Food)
 		if tick() - lastBring > 1 then
 			lastBring = tick()
-
 			if bringFood then
 				local keys = {}
 				for k, on in pairs(foodSelect) do
@@ -318,7 +382,6 @@ local success, err = pcall(function()
 					end
 				end
 			end
-
 			if bringCrystal then
 				local i = 0
 				for _, obj in ipairs(findItems({"crystal", "scrap"}, 40)) do
@@ -345,7 +408,7 @@ local success, err = pcall(function()
 
 	Rayfield:Notify({
 		Title = "24H Overnight",
-		Content = "Đã giảm lag - Light version",
+		Content = "Đã thêm tab Dịch chuyển",
 		Duration = 3,
 	})
 end)
