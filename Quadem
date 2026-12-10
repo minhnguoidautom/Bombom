@@ -167,7 +167,7 @@ local success, err = pcall(function()
 	local Window = Rayfield:CreateWindow({
 		Name = "24H Overnight",
 		LoadingTitle = "24H Overnight",
-		LoadingSubtitle = "TP + Light",
+		LoadingSubtitle = "Full Fixed",
 		ConfigurationSaving = { Enabled = false },
 		KeySystem = false,
 	})
@@ -210,14 +210,14 @@ local success, err = pcall(function()
 	FoodTab:CreateToggle({ Name = "Pizza", CurrentValue = true, Callback = function(v) foodSelect.pizza = v end })
 	FoodTab:CreateToggle({ Name = "Hotdog", CurrentValue = true, Callback = function(v) foodSelect.hotdog = v end })
 	FoodTab:CreateToggle({ Name = "Sandwich", CurrentValue = true, Callback = function(v) foodSelect.sandwich = v end })
-	FoodTab:CreateSection("Crystal / Scrap")
+
+	FoodTab:CreateSection("Mảnh đã vỡ")
 	FoodTab:CreateToggle({
-		Name = "Kéo mảnh Crystal + Scrap về",
+		Name = "Kéo mảnh Crystal + Scrap (đã vỡ)",
 		CurrentValue = false,
 		Callback = function(v) bringCrystal = v end,
 	})
 
-	-- TAB DỊCH CHUYỂN
 	TPTab:CreateSection("Dịch chuyển nhanh")
 	TPTab:CreateButton({
 		Name = "Đến chỗ Phù phép",
@@ -321,6 +321,32 @@ local success, err = pcall(function()
 		return list
 	end
 
+	-- Chỉ lấy mảnh đã vỡ (nhỏ), bỏ mỏ
+	local function findBrokenPieces(maxN)
+		local list = {}
+		local n = 0
+		local ban = {"ore", "node", "deposit", "vein", "rock", "rubble", "mine"}
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if n >= maxN then break end
+			local name = string.lower(obj.Name)
+			local isCrystalScrap = name:find("crystal") or name:find("scrap")
+			if isCrystalScrap then
+				local banned = false
+				for _, b in ipairs(ban) do
+					if name:find(b) then banned = true break end
+				end
+				if not banned then
+					local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
+					if part and part.Size.Magnitude < 15 then
+						table.insert(list, obj)
+						n = n + 1
+					end
+				end
+			end
+		end
+		return list
+	end
+
 	RunService.Heartbeat:Connect(function()
 		local char = player.Character
 		if not char then return end
@@ -364,6 +390,7 @@ local success, err = pcall(function()
 
 		if tick() - lastBring > 1 then
 			lastBring = tick()
+
 			if bringFood then
 				local keys = {}
 				for k, on in pairs(foodSelect) do
@@ -382,9 +409,11 @@ local success, err = pcall(function()
 					end
 				end
 			end
+
+			-- CHỈ mảnh đã vỡ
 			if bringCrystal then
 				local i = 0
-				for _, obj in ipairs(findItems({"crystal", "scrap"}, 40)) do
+				for _, obj in ipairs(findBrokenPieces(50)) do
 					local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
 					if part then
 						i = i + 1
@@ -408,7 +437,7 @@ local success, err = pcall(function()
 
 	Rayfield:Notify({
 		Title = "24H Overnight",
-		Content = "Đã thêm tab Dịch chuyển",
+		Content = "Chỉ kéo mảnh đã vỡ - Full script",
 		Duration = 3,
 	})
 end)
